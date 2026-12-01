@@ -16,6 +16,7 @@ import { changesIn, type Change } from "./deltas.js";
 
 /** What one event is worth showing, and whether it was the answer. */
 export interface Said {
+  ended?: boolean;
   /** A line for the log, already readable. Absent for events worth no words. */
   show?: string;
   /** The turn's answer, on the event that carries it. */
@@ -57,7 +58,7 @@ export function readClaude(line: string): Said | undefined {
 
   if (event.type === "result") {
     const answer = typeof event.result === "string" ? event.result : undefined;
-    return answer ? { answer } : undefined;
+    return { ended: true, ...(answer ? { answer } : {}) };
   }
 
   if (event.type === "system" && event.subtype === "init") {

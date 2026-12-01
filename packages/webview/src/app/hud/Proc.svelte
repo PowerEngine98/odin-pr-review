@@ -79,6 +79,14 @@
     {#if procs.icons[proc.icon]}<img class="proc-head-icon" src={procs.icons[proc.icon]} alt="" />{/if}
     <code class="proc-command" title={proc.command}>{proc.command}</code>
     <span class="proc-pid">PID {proc.pid}</span>
+    {#if proc.orphan}
+      <span
+        class="proc-pid"
+        title={proc.session
+          ? `Started by conversation ${proc.session}, which has since ended; the process kept running in this checkout`
+          : "Left running in this checkout by an agent session that has ended"}
+      >{proc.session ? `from ${proc.session.slice(0, 8)}…` : "left running"}</span>
+    {/if}
     {#if proc.status !== "terminated"}
       <span class="proc-pid" title="CPU and memory of this process and everything it started">{usageOf(proc)}</span>
     {/if}

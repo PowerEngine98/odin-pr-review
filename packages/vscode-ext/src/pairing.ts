@@ -241,6 +241,7 @@ export class PairingSession {
 
   /** Turns in flight, so they can be stopped when the reading closes. */
   private readonly running = new Map<string, RunHandle>();
+  private readonly lingering = new Map<string, RunHandle>();
 
   /** Everything each agent has printed this session, for its terminal. */
   private readonly transcripts = new Map<string, string>();
@@ -1267,6 +1268,12 @@ export class PairingSession {
         cwd: this.repo,
         env: withColour(forgeEnv()),
         ...(args ? { args } : {}),
+        onTurn: (now) => {
+          if (this.running.has(agentId)) return;
+          this.state.set(agentId, now === "started" ? "working" : "idle");
+          this.changed();
+          if (now === "ended") this.pump();
+        },
         onOutput: say,
         onEdit: (change) => this.record(agentId, change),
         onCommands: (commands) => this.heardCommands(agentId, commands),
@@ -1282,6 +1289,15 @@ export class PairingSession {
         },
       });
       this.running.set(agentId, handle);
+      this.lingering.set(agentId, handle);
+      void handle.exited.then(() => {
+        if (this.lingering.get(agentId) !== handle) return;
+        this.lingering.delete(agentId);
+        if (!this.running.has(agentId) && this.state.get(agentId) === "working") {
+          this.state.set(agentId, "idle");
+          this.changed();
+        }
+      });
       return handle;
     };
 
@@ -1745,6 +1761,7 @@ export class PairingSession {
   /** The agents that have something to carry on from, for the panel to say so. */
   runPids(): Map<string, number> {
     const out = new Map<string, number>();
+    for (const [agent, handle] of this.lingering) if (handle.pid) out.set(agent, handle.pid);
     for (const [agent, handle] of this.running) if (handle.pid) out.set(agent, handle.pid);
     return out;
   }

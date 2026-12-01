@@ -4139,6 +4139,17 @@ export class GraphPanel {
               write: (saved) => void GraphPanel.store?.update(this.processesKey(), saved),
             }
           : undefined,
+        () => {
+          if (this.graph.meta.worktree !== true) return undefined;
+          const pairing = this.pairing();
+          const agents = pairing.agents().map((one) => one.id);
+          const sessions: Record<string, string> = {};
+          for (const agent of agents) {
+            const session = pairing.session(agent);
+            if (session) sessions[agent] = session;
+          }
+          return { repo: this.repo, agents, sessions };
+        },
       );
       this.watch.start();
     }

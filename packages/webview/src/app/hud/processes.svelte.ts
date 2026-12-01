@@ -8,6 +8,8 @@ export interface ProcView {
   beat: number;
   readable: boolean;
   rerunnable: boolean;
+  session?: string;
+  orphan?: boolean;
   ports: number[];
   cpu: number;
   memPercent: number;

@@ -1,4 +1,6 @@
 import { execFile, spawn } from "node:child_process";
+
+import { findLaunch, needleOf, type Launch } from "./launches.js";
 import { closeSync, existsSync, openSync, readSync, statSync, writeSync } from "node:fs";
 
 export interface ProcRow {
@@ -22,6 +24,8 @@ export interface ProcView {
   beat: number;
   readable: boolean;
   rerunnable: boolean;
+  session?: string;
+  orphan?: boolean;
   ports: number[];
   cpu: number;
   memPercent: number;
@@ -206,6 +210,20 @@ interface Tracked {
   shell?: string;
   cwd?: string;
   adopted: number[];
+  session?: string;
+  orphan?: boolean;
+}
+
+export interface ProcessScope {
+  repo: string;
+  agents: string[];
+  sessions: Record<string, string>;
+}
+
+export const DAEMONS = /GradleDaemon|KotlinCompileDaemon|kotlin-daemon|language-?server|tsserver/i;
+
+export function inside(cwd: string | undefined, repo: string): boolean {
+  return Boolean(cwd && (cwd === repo || cwd.startsWith(`${repo}/`)));
 }
 
 export const GRADLE_CLIENT = /GradleWrapperMain|gradle-launcher|(^|\/)gradlew?(\s|$)/;
@@ -251,7 +269,7 @@ export function withColour(env: NodeJS.ProcessEnv): NodeJS.ProcessEnv {
 
 export interface SavedProcesses {
   roots: Record<string, number[]>;
-  procs: { pid: number; agent: string; command: string; startedAt: number; shell?: string; cwd?: string }[];
+  procs: { pid: number; agent: string; command: string; startedAt: number; shell?: string; cwd?: string; session?: string; orphan?: boolean }[];
 }
 
 export interface ProcessMemory {
@@ -314,7 +332,88 @@ export class ProcessWatch {
     private readonly iconUri: (name: string) => string | undefined,
     private readonly snapshot: () => Promise<string> = () => run("ps", ["-A", "-ww", "-o", "pid=,ppid=,stat=,etime=,pcpu=,pmem=,rss=,command="]),
     private readonly memory?: ProcessMemory,
+    private readonly scope?: () => ProcessScope | undefined,
+    private readonly launchOf: (repo: string, needle: string, started: number) => Promise<Launch | undefined> = findLaunch,
   ) {}
+
+  private readonly notHere = new Set<number>();
+  private readonly asking = new Set<number>();
+  private orphanReruns: { agent: string; from: number; cwd: string; until: number }[] = [];
+
+  private async orphans(rows: readonly ProcRow[], now: number, scope: ProcessScope): Promise<void> {
+    const candidates = rows.filter(
+      (row) =>
+        row.ppid === 1 &&
+        row.seconds >= SHOWN_AFTER_S &&
+        !isShell(row.command) &&
+        !DAEMONS.test(row.command) &&
+        !this.tracked.has(row.pid) &&
+        !this.removed.has(row.pid) &&
+        !this.notHere.has(row.pid) &&
+        (techOf([row.command]) !== "console" || row.command.includes(scope.repo)),
+    );
+    for (const row of candidates) {
+      let cwd = this.cwds.get(row.pid);
+      if (cwd === undefined) {
+        cwd = (await cwdOf(row.pid)) ?? "";
+        this.cwds.set(row.pid, cwd);
+      }
+      if (!inside(cwd, scope.repo)) {
+        this.notHere.add(row.pid);
+        continue;
+      }
+      const startedAt = now - row.seconds * 1000;
+      const waiting = this.orphanReruns.find((one) => one.cwd === cwd && one.until >= now);
+      const agent = waiting?.agent ?? scope.agents[0] ?? "claude";
+      this.tracked.set(row.pid, {
+        pid: row.pid,
+        agent,
+        command: row.command,
+        icon: techOf([row.command, ...subtreeOf(rows, row.pid).map((child) => child.command)]),
+        stat: row.stat,
+        cpu: row.cpu,
+        mem: row.mem,
+        rss: row.rss,
+        alive: true,
+        startedAt,
+        size: 0,
+        lastOutput: 0,
+        beat: 0,
+        looked: false,
+        ports: [],
+        adopted: [],
+        cwd,
+        orphan: true,
+      });
+      if (waiting) {
+        this.orphanReruns = this.orphanReruns.filter((one) => one !== waiting);
+        this.replaced.push({ agent, from: waiting.from, to: row.pid });
+      }
+      void this.relate(row.pid, scope);
+    }
+    this.orphanReruns = this.orphanReruns.filter((one) => one.until >= now);
+  }
+
+  private async relate(pid: number, scope: ProcessScope): Promise<void> {
+    const one = this.tracked.get(pid);
+    if (!one || this.asking.has(pid)) return;
+    this.asking.add(pid);
+    try {
+      const out = one.out ?? (await stdoutFile(pid));
+      const launch = await this.launchOf(scope.repo, needleOf(out, one.command), one.startedAt);
+      const still = this.tracked.get(pid);
+      if (!launch || !still) return;
+      still.session = launch.session;
+      still.shell = `/bin/zsh -c ${launch.command}`;
+      if (launch.cwd) still.cwd = launch.cwd;
+      const owner = Object.entries(scope.sessions).find(([, session]) => session === launch.session)?.[0];
+      if (owner) still.agent = owner;
+      this.last = "";
+      this.send(Date.now());
+    } finally {
+      this.asking.delete(pid);
+    }
+  }
 
   private restore(rows: readonly ProcRow[], now: number): void {
     if (this.restored) return;
@@ -349,6 +448,8 @@ export class ProcessWatch {
         adopted: [],
         ...(one.shell ? { shell: one.shell } : {}),
         ...(one.cwd ? { cwd: one.cwd } : {}),
+        ...(one.session ? { session: one.session } : {}),
+        ...(one.orphan ? { orphan: true } : {}),
       });
     }
   }
@@ -366,6 +467,8 @@ export class ProcessWatch {
           startedAt: one.startedAt,
           ...(one.shell ? { shell: one.shell } : {}),
           ...(one.cwd ? { cwd: one.cwd } : {}),
+          ...(one.session ? { session: one.session } : {}),
+          ...(one.orphan ? { orphan: true } : {}),
         })),
     };
     const text = JSON.stringify(saved);
@@ -436,6 +539,8 @@ export class ProcessWatch {
         }
       }
     }
+    const scope = this.scope?.();
+    if (scope) await this.orphans(rows, now, scope);
     await this.adopt(rows, now);
     const owners = new Map<number, number>();
     for (const one of this.tracked.values()) {
@@ -516,6 +621,8 @@ export class ProcessWatch {
         beat: one.beat,
         readable: Boolean(one.out),
         rerunnable: Boolean(one.shell && shellLine(one.shell)),
+        ...(one.session ? { session: one.session } : {}),
+        ...(one.orphan ? { orphan: true } : {}),
         ports: one.ports,
         cpu: Math.round(one.cpu * 10) / 10,
         memPercent: Math.round(one.mem * 10) / 10,
@@ -603,6 +710,7 @@ export class ProcessWatch {
     });
     child.unref();
     if (out !== undefined) closeSync(out);
+    if (one.orphan && one.cwd) this.orphanReruns.push({ agent: one.agent, from: pid, cwd: one.cwd, until: Date.now() + 60_000 });
     if (!child.pid) return;
     this.reruns.set(child.pid, { agent: one.agent, from: pid });
     this.kept.set(one.agent, new Set([...(this.kept.get(one.agent) ?? []), child.pid]));
