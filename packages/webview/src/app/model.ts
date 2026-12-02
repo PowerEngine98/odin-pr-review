@@ -419,6 +419,7 @@ export interface ReaderSettings {
   narrateFolders: boolean;
   /** Read each new block of an answer aloud as it arrives. */
   autoNarrate: boolean;
+  agentAnnouncements: boolean;
   /** Read aloud with the operating system's voice rather than the browser's. */
   systemVoice: boolean;
   /** Read aloud with Kokoro, the neural voice the host sets up on this machine. */

@@ -90,14 +90,14 @@ describe("the permission tool Claude spawns", () => {
     editor.close();
   }, 20_000);
 
-  it("offers the permission tool and the tour's two", async () => {
+  it("offers the permission tool, the tour's two, and announce", async () => {
     const editor = await listening(() => ({ behavior: "allow" }));
     const mcp = talk(editor.path);
     mcp.send({ jsonrpc: "2.0", id: 1, method: "tools/list" });
 
     const said = await mcp.next();
     const tools = (said.result as { tools: { name: string }[] }).tools;
-    expect(tools.map((t) => t.name)).toEqual(["approve", "tour_read", "tour_update"]);
+    expect(tools.map((t) => t.name)).toEqual(["approve", "tour_read", "tour_update", "announce"]);
     mcp.stop();
     editor.close();
   }, 20_000);

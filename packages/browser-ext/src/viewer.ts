@@ -266,6 +266,7 @@ function lockedFor(arrows: boolean): Record<string, string> {
     unchanged: arrows ? IN_VS_CODE : NEEDS_ARROWS,
     agents: IN_VS_CODE,
     autoNarrate: IN_VS_CODE,
+    agentAnnouncements: IN_VS_CODE,
     systemVoice: IN_VS_CODE,
     kokoroVoice: IN_VS_CODE,
   };

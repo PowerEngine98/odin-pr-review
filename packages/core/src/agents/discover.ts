@@ -205,8 +205,8 @@ export const KNOWN_AGENTS: readonly AgentKind[] = [
      * script rather than anything in this process: the thing that asks is a
      * child of the tool, and its only way back is a socket it can open by name.
      */
-    asks: (config) => ["--mcp-config", config, "--permission-prompt-tool", "mcp__odin__approve"],
-    serves: (config) => ["--mcp-config", config],
+    asks: (config) => ["--allowedTools", "mcp__odin__announce", "--mcp-config", config, "--permission-prompt-tool", "mcp__odin__approve"],
+    serves: (config) => ["--allowedTools", "mcp__odin__announce", "--mcp-config", config],
     /*
      * Its own named modes, which map onto the ladder almost exactly. `manual`
      * is the tool's default and is left unsaid rather than restated: passing a

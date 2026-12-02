@@ -25,6 +25,7 @@
   import { pictured } from "../pictured.svelte.js";
   import { model, notify, settings, ui } from "../state.svelte.js";
   import Cli from "./Cli.svelte";
+  import "./announcer.svelte.js";
   import { askCommands, isCommand, slash, suggestions, typingCommand } from "./slash.svelte.js";
   import Ledger from "./Ledger.svelte";
   import Narrated from "./Narrated.svelte";

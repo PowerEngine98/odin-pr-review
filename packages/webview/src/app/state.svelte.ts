@@ -283,6 +283,7 @@ const DEFAULTS: ReaderSettings = {
   narrateExtensions: true,
   narrateFolders: false,
   autoNarrate: false,
+  agentAnnouncements: true,
   systemVoice: false,
   kokoroVoice: false,
   tourNarration: true,

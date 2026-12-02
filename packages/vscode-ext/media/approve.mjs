@@ -116,6 +116,19 @@ const TOUR_UPDATE = {
   },
 };
 
+const ANNOUNCE = {
+  name: "announce",
+  description:
+    "Say one short sentence aloud to the reviewer through Odin's voice. Call it exactly once when you have finished the reviewer's request, saying what you did or found, and whenever you stop to wait for the reviewer's input or decision, saying what you need from them. Under 25 words, plain speech: no markdown, code, paths or ids. Not for progress updates.",
+  inputSchema: {
+    type: "object",
+    properties: { text: { type: "string" } },
+    required: ["text"],
+  },
+};
+
+const AGENT = process.argv[3] ?? "";
+
 createInterface({ input: process.stdin }).on("line", (line) => {
   let message;
   try {
@@ -139,7 +152,15 @@ createInterface({ input: process.stdin }).on("line", (line) => {
   }
 
   if (message.method === "tools/list") {
-    reply(message.id, { tools: [TOOL, TOUR_READ, TOUR_UPDATE] });
+    reply(message.id, { tools: [TOOL, TOUR_READ, TOUR_UPDATE, ANNOUNCE] });
+    return;
+  }
+
+  if (message.method === "tools/call" && message.params?.name === "announce") {
+    const text = String(message.params?.arguments?.text ?? "");
+    void ask({ kind: "announce", agent: AGENT, text }).then(() => {
+      reply(message.id, { content: [{ type: "text", text: "Said." }] });
+    });
     return;
   }
 

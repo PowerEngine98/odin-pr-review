@@ -1591,6 +1591,9 @@ export class GraphPanel {
        * carries the same decision outward for the threads that have somewhere
        * outward to go, so a reader on the forge sees what a reader here sees.
        */
+      this.paired.onAnnounce = (agent, text) => {
+        void this.panel.webview.postMessage({ type: "announce", agent, text });
+      };
       this.paired.onCommands = (agent, commands) => {
         void this.panel.webview.postMessage({ type: "agentCommands", agent, commands });
       };

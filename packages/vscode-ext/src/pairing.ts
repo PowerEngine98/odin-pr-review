@@ -232,6 +232,8 @@ let known: { at: number; agents: FoundAgent[] } | undefined;
 /** An answer already being waited on, so three tabs ask once between them. */
 let looking: Promise<FoundAgent[]> | undefined;
 
+export const ANNOUNCED_LATELY_MS = 15_000;
+
 export class PairingSession {
   private comments: LocalComment[] = [];
   private next = FIRST_LOCAL;
@@ -845,24 +847,49 @@ export class PairingSession {
    * and one per reading rather than one per turn: the socket outlives the turn,
    * so the description of it does too.
    */
-  private configPath = "";
+  private readonly configPaths = new Map<string, string>();
 
-  private configFor(_kind: AgentKind): string {
+  private configFor(kind: AgentKind): string {
     const door = this.opened();
-    if (this.configPath) return this.configPath;
-    this.configPath = join(mkdtempSync(join(tmpdir(), "odin-mcp-")), "mcp.json");
+    const known = this.configPaths.get(kind.id);
+    if (known) return known;
+    const path = join(mkdtempSync(join(tmpdir(), "odin-mcp-")), "mcp.json");
     writeFileSync(
-      this.configPath,
+      path,
       JSON.stringify({
         mcpServers: {
           odin: {
             command: process.execPath,
-            args: [PairingSession.stub, door],
+            args: [PairingSession.stub, door, kind.id],
           },
         },
       }),
     );
-    return this.configPath;
+    this.configPaths.set(kind.id, path);
+    return path;
+  }
+
+  onAnnounce: ((agentId: string, text: string) => void) | undefined;
+
+  private readonly turnFrom = new Map<string, number>();
+  private readonly announcedAt = new Map<string, number>();
+
+  announce(agentId: string, text: string, own = true): void {
+    const said = text.replace(/\s+/g, " ").trim();
+    if (!said) return;
+    if (own) this.announcedAt.set(agentId, Date.now());
+    this.onAnnounce?.(agentId, said);
+  }
+
+  private finished(agentId: string): void {
+    const from = this.turnFrom.get(agentId) ?? 0;
+    if ((this.announcedAt.get(agentId) ?? -1) >= from) return;
+    this.announce(agentId, `${this.nameOf(agentId)} is done.`, false);
+  }
+
+  private needsYou(agentId: string, text: string): void {
+    if (Date.now() - (this.announcedAt.get(agentId) ?? 0) < ANNOUNCED_LATELY_MS) return;
+    this.announce(agentId, text, false);
   }
 
   /** Which agents are working, for the badges and for the panel. */
@@ -1111,6 +1138,7 @@ export class PairingSession {
   private terminalBusy(agentId: string, busy: boolean): void {
     const now = busy ? "working" : "idle";
     if (this.state.get(agentId) === now) return;
+    if (busy) this.turnFrom.set(agentId, Date.now());
     this.state.set(agentId, now);
     this.changed();
     if (!busy) this.pump();
@@ -1131,13 +1159,16 @@ export class PairingSession {
     for (const one of said) {
       if (one.role === "asking") {
         this.askingInTerminal.add(agentId);
+        this.needsYou(agentId, `${this.nameOf(agentId)} is asking you something in the CLI tab.`);
         this.print(agentId, `[odin] ${this.nameOf(agentId)} is asking you something in the CLI tab. Answer it there.\n`);
         this.changed();
         continue;
       }
       if (this.askingInTerminal.delete(agentId)) this.changed();
       if (one.role === "done") {
+        const was = this.state.get(agentId);
         this.terminalBusy(agentId, false);
+        if (was === "working") this.finished(agentId);
         continue;
       }
       if (one.role === "work") {
@@ -1184,6 +1215,7 @@ export class PairingSession {
      * it as free while a dialogue about its first one was on screen.
      */
     this.state.set(agentId, "working");
+    this.turnFrom.set(agentId, Date.now());
 
     /*
      * The code this message is about may have gone while it was queued.
@@ -1270,9 +1302,13 @@ export class PairingSession {
         ...(args ? { args } : {}),
         onTurn: (now) => {
           if (this.running.has(agentId)) return;
+          if (now === "started") this.turnFrom.set(agentId, Date.now());
           this.state.set(agentId, now === "started" ? "working" : "idle");
           this.changed();
-          if (now === "ended") this.pump();
+          if (now === "ended") {
+            this.finished(agentId);
+            this.pump();
+          }
         },
         onOutput: say,
         onEdit: (change) => this.record(agentId, change),
@@ -1383,6 +1419,7 @@ export class PairingSession {
     } finally {
       this.running.delete(agentId);
       this.state.set(agentId, "idle");
+      if (run && !run.stopped) this.finished(agentId);
       this.asking = undefined;
       this.working = undefined;
       // The turn is over, so the claim goes back to being whatever the thread
@@ -1893,7 +1930,7 @@ export class PairingSession {
         held += String(chunk);
         const at = held.indexOf("\n");
         if (at < 0) return;
-        let asked: { tool?: string; input?: unknown; agent?: string; kind?: string; action?: string; tour?: unknown };
+        let asked: { tool?: string; input?: unknown; agent?: string; kind?: string; action?: string; tour?: unknown; text?: string };
         try {
           asked = JSON.parse(held.slice(0, at));
         } catch {
@@ -1901,6 +1938,11 @@ export class PairingSession {
           return;
         }
         held = held.slice(at + 1);
+        if (asked.kind === "announce") {
+          this.announce(asked.agent || this.asking || "", String(asked.text ?? ""));
+          socket.end(`${JSON.stringify({ ok: true })}\n`);
+          return;
+        }
         if (asked.kind === "tour") {
           let answer: unknown;
           try {
@@ -1950,6 +1992,7 @@ export class PairingSession {
      */
     const steps = tool === "AskUserQuestion" ? stepsIn(asked.input) : undefined;
     if (steps) {
+      this.needsYou(agentId, steps[0]?.question ? `${this.nameOf(agentId)} asks: ${steps[0].question}` : `${this.nameOf(agentId)} has a question for you.`);
       const id = randomUUID();
       return new Promise((settle) => {
         this.askingAbout.set(id, { settle, agent: agentId, steps, input: asked.input });
@@ -1958,7 +2001,7 @@ export class PairingSession {
     }
 
     // Odin's own tour tools touch nothing but the tour, which is Odin's.
-    if (tool === "mcp__odin__tour_read" || tool === "mcp__odin__tour_update") {
+    if (tool === "mcp__odin__tour_read" || tool === "mcp__odin__tour_update" || tool === "mcp__odin__announce") {
       return Promise.resolve({ behavior: "allow", updatedInput: asked.input ?? {} });
     }
 
@@ -1972,6 +2015,7 @@ export class PairingSession {
     const body = typeof plan === "string" && plan.trim()
       ? `${plan.trim()}\n\nMay I ${what}?`
       : `May I ${what}?`;
+    this.needsYou(agentId, `${this.nameOf(agentId)} needs your permission to ${what.length > 120 ? `${what.slice(0, 117)}…` : what}.`);
     const comment = this.say(agentId, body, { id, what, state: "waiting", tool });
 
     return new Promise((settle) => {
