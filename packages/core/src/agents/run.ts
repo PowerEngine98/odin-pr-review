@@ -75,11 +75,14 @@ export interface RunRequest {
   onModel?: (model: string) => void;
   onCommands?: (commands: string[]) => void;
   onSession?: (session: string) => void;
+  onTurn?: (state: "started" | "ended") => void;
 }
 
 /** A turn in progress, and the one thing that can be done to it from outside. */
 export interface RunHandle {
+  pid?: number;
   done: Promise<AgentRun>;
+  exited: Promise<void>;
   /** Ends the turn. The transcript keeps whatever was printed before it. */
   stop(): void;
 }
@@ -136,6 +139,8 @@ export function runAgent(request: RunRequest): RunHandle {
   const narrated = request.kind.streams;
   let pending = "";
   let answer: string | undefined;
+  let idle = false;
+  let settle: ((code: number) => void) | undefined;
 
   child.stdout?.on("data", (chunk: Buffer | string) => {
     const text = String(chunk);
@@ -155,12 +160,21 @@ export function runAgent(request: RunRequest): RunHandle {
       if (!line.trim()) continue;
 
       const said = narrated.read(line);
+      if (said && !said.ended && idle) {
+        idle = false;
+        request.onTurn?.("started");
+      }
       if (said?.answer !== undefined) answer = said.answer;
       if (said?.show) take(`${said.show}\n`);
       for (const change of said?.did ?? []) request.onEdit?.(change);
       if (said?.model) request.onModel?.(said.model);
       if (said?.commands) request.onCommands?.(said.commands);
       if (said?.session) request.onSession?.(said.session);
+      if (said?.ended && !idle) {
+        idle = true;
+        settle?.(0);
+        request.onTurn?.("ended");
+      }
     }
   });
   // Kept, and kept in order with the rest. What a tool prints here is usually
@@ -195,10 +209,18 @@ export function runAgent(request: RunRequest): RunHandle {
       take(`\n[odin] ${error instanceof Error ? error.message : String(error)}\n`);
       finish(127);
     });
+    settle = finish;
     child.on("close", (code) => finish(code ?? 0));
   });
 
+  const exited = new Promise<void>((resolve) => {
+    if (child.exitCode !== null || child.signalCode !== null) resolve();
+    child.once("close", () => resolve());
+    child.once("error", () => resolve());
+  });
   return {
+    exited,
+    ...(child.pid ? { pid: child.pid } : {}),
     done,
     stop(): void {
       if (settled) return;
