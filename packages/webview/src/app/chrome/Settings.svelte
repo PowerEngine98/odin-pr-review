@@ -437,6 +437,12 @@
           bind:checked={settings.autoNarrate}
         />
         <Viewed
+          label="Announce when agents finish"
+          disabled={!!locked.agentAnnouncements}
+          title={locked.agentAnnouncements ?? "Say aloud, in a sentence the agent chooses, when an agent finishes a request or needs your input"}
+          bind:checked={settings.agentAnnouncements}
+        />
+        <Viewed
           label="Use OS narrator"
           disabled={!!locked.systemVoice}
           title={locked.systemVoice ?? "Read aloud with the voice chosen in the system's settings (macOS). Falls back to the browser's voice when it cannot be reached."}

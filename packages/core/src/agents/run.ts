@@ -285,6 +285,7 @@ export function promptFor(context: PromptContext): string {
     "- If you are taking it, say so in a few words first, then do it.",
     "- The reviewer reads every message. Keep them auditable: what you did, what you changed, what you could not.",
     "- You share one working tree with the other agents. Say which files you touched.",
+    "- If Odin's announce tool is available, call it once when you finish, and when you stop to wait for the reviewer, with one short spoken sentence saying what you did or what you need.",
   );
 
   /*

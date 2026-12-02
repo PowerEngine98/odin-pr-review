@@ -190,7 +190,7 @@ describe("the Log, while the CLI works", () => {
 
   it("is working while the CLI works, and idle when the turn ends or the CLI stops", () => {
     expect(pairing).toMatch(/if \(one\.role === "work"\) \{\s*this\.terminalBusy\(agentId, true\);\s*this\.print\(agentId, `\$\{one\.text\}\\n`\);/);
-    expect(pairing).toMatch(/if \(one\.role === "done"\) \{\s*this\.terminalBusy\(agentId, false\);/);
+    expect(pairing).toMatch(/if \(one\.role === "done"\) \{\s*const was = this\.state\.get\(agentId\);\s*this\.terminalBusy\(agentId, false\);/);
     expect(pairing).toMatch(/this\.inTerminal\.set\(agentId, id\);\s*this\.state\.set\(agentId, "working"\);/);
     expect(cli).toMatch(/if \(this\.running\.get\(agent\) === running\) this\.running\.delete\(agent\);\s*this\.host\.ended\?\.\(agent\);/);
   });

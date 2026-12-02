@@ -11,7 +11,7 @@ const claude = KNOWN_AGENTS.find((one) => one.id === "claude")!;
 
 describe("Odin's own tools, tour_read and tour_update among them", () => {
   it("can be handed to Claude without making Odin its permission prompt", () => {
-    expect(claude.serves?.("/tmp/odin/mcp.json")).toEqual(["--mcp-config", "/tmp/odin/mcp.json"]);
+    expect(claude.serves?.("/tmp/odin/mcp.json")).toEqual(["--allowedTools", "mcp__odin__announce", "--mcp-config", "/tmp/odin/mcp.json"]);
     expect(claude.asks?.("/tmp/odin/mcp.json")).toContain("--permission-prompt-tool");
   });
 
