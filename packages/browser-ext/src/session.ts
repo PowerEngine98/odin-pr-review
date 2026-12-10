@@ -1,10 +1,11 @@
 import type { ChangeGraph } from "@odin/core";
+import type { SidebarIcons } from "@odin/webview";
 
 import { BridgeError } from "./bridge.js";
 
 export interface SessionEvents {
   note(text: string): void;
-  graph(graph: ChangeGraph): void;
+  graph(graph: ChangeGraph, icons?: SidebarIcons): void;
   html(html: string): void;
   message(message: unknown): void;
   reading?(reading: { live: boolean; branch: string }): void;
@@ -54,7 +55,7 @@ export async function openSession(
       id = event.id;
       for (const message of waiting.splice(0)) deliver(message);
     } else if (event.type === "note") on.note(String(event.message ?? ""));
-    else if (event.type === "graph") on.graph(event.graph as ChangeGraph);
+    else if (event.type === "graph") on.graph(event.graph as ChangeGraph, event.icons as SidebarIcons | undefined);
     else if (event.type === "html") on.html(String(event.html ?? ""));
     else if (event.type === "message") on.message(event.message);
     else if (event.type === "renderer" && typeof event.source === "string") on.renderer?.(event.source);

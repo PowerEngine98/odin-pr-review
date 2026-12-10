@@ -1,4 +1,5 @@
 import type { ChangeGraph, PullRequestSummary, Snippet } from "@odin/core";
+import type { SidebarIcons } from "@odin/webview";
 
 export const BRIDGE_PORTS = Array.from({ length: 10 }, (_, i) => 47920 + i);
 export const EXTENSION_ID = "powerengine98.odin-pr-review";
@@ -6,6 +7,7 @@ export const EXTENSION_ID = "powerengine98.odin-pr-review";
 export interface BridgeAnswer {
   graph: ChangeGraph;
   snippets: [string, Snippet[]][];
+  icons?: SidebarIcons;
 }
 
 export class BridgeError extends Error {

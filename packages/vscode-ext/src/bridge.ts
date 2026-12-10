@@ -9,6 +9,7 @@ import * as vscode from "vscode";
 import { randomUUID } from "node:crypto";
 
 import { listen, NotHere, type Pairing, type PullQuery, type Served, type Session, type Sink, type Where } from "./bridge-server.js";
+import { graphIcons } from "./file-icons.js";
 import { buildGraphForRepo } from "./graph.js";
 import type { GraphPanel } from "./panel.js";
 import { githubRepositories, Repositories } from "./repositories.js";
@@ -55,6 +56,7 @@ export class BrowserBridge implements vscode.Disposable {
     private readonly present?: Presenter,
     private readonly goLive?: GoLive,
     private readonly followers?: Set<(old: GraphPanel, next: GraphPanel) => void>,
+    private readonly iconsShown: () => boolean = () => true,
   ) {
     this.repositories = new Repositories(join(context.globalStorageUri?.fsPath ?? "", "repositories.json"));
     this.watching = vscode.workspace.onDidChangeWorkspaceFolders?.((change) => this.recordFolders(change.added));
@@ -327,6 +329,15 @@ export class BrowserBridge implements vscode.Disposable {
     return this.renderer;
   }
 
+  private iconsOf(graph: ChangeGraph) {
+    return this.iconsShown() ? graphIcons(graph) : undefined;
+  }
+
+  private graphEvent(graph: ChangeGraph) {
+    const icons = this.iconsOf(graph);
+    return { type: "graph", graph, ...(icons ? { icons } : {}) };
+  }
+
   private async session(
     owner: string,
     repo: string,
@@ -343,7 +354,7 @@ export class BrowserBridge implements vscode.Disposable {
     const panel = await this.serialized(() => this.present!(cwd, number, base, head));
     if (!panel) throw new Error(`VS Code could not draw #${number}.`);
     let sentGraph = panel.changeGraph;
-    sink.send({ type: "graph", graph: sentGraph });
+    sink.send(this.graphEvent(sentGraph));
     sink.send({
       type: "reading",
       live: panel.changeGraph.meta.worktree === true,
@@ -358,7 +369,7 @@ export class BrowserBridge implements vscode.Disposable {
         const kind = (message as { type?: unknown } | null)?.type;
         if ((kind === "model" || kind === "rows") && current.changeGraph !== sentGraph) {
           sentGraph = current.changeGraph;
-          sink.send({ type: "graph", graph: sentGraph });
+          sink.send(this.graphEvent(sentGraph));
         }
       },
     };
@@ -369,7 +380,7 @@ export class BrowserBridge implements vscode.Disposable {
       detach();
       current = next;
       sentGraph = next.changeGraph;
-      sink.send({ type: "graph", graph: sentGraph });
+      sink.send(this.graphEvent(sentGraph));
       sink.send({
         type: "reading",
         live: next.changeGraph.meta.worktree === true,
@@ -451,7 +462,8 @@ export class BrowserBridge implements vscode.Disposable {
       includeImports: true,
       includeContext: settings.get<boolean>("includeContext", false),
     });
-    return { graph: built.graph, snippets: [...built.snippets] };
+    const icons = this.iconsOf(built.graph);
+    return { graph: built.graph, snippets: [...built.snippets], ...(icons ? { icons } : {}) };
   }
 }
 

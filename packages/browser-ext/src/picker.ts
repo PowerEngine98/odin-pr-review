@@ -1,6 +1,14 @@
 import type { ChangeGraph, PullRequestSummary } from "@odin/core";
 import { DARK_THEME, LIGHT_THEME } from "@odin/core";
-import { ago, changeView, renderSidebar, type PickerView, type SidebarModel } from "@odin/webview";
+import {
+  ago,
+  changeView,
+  renderSidebar,
+  withFolderIcons,
+  type PickerView,
+  type SidebarIcons,
+  type SidebarModel,
+} from "@odin/webview";
 
 import type { Asked, PullJson } from "./github.js";
 import { editorVariables } from "./vscode-vars.js";
@@ -65,9 +73,20 @@ export function pickerOfSummaries(
   };
 }
 
-export function changeModel(graph: ChangeGraph, viewed: ReadonlySet<string>, picker: PickerView): SidebarModel {
+export function changeModel(
+  graph: ChangeGraph,
+  viewed: ReadonlySet<string>,
+  picker: PickerView,
+  icons?: SidebarIcons,
+): SidebarModel {
   const change = changeView(graph, (path) => viewed.has(path));
-  return { loading: false, picker, change: { ...change, reading: { ...change.reading, browser: true } } };
+  const tree = icons ? withFolderIcons(change.tree, (label) => icons.folders[label]) : change.tree;
+  return {
+    loading: false,
+    picker,
+    ...(icons ? { fileIcons: icons.fileIcons } : {}),
+    change: { ...change, tree, reading: { ...change.reading, browser: true } },
+  };
 }
 
 export function sidebarPage(model: SidebarModel, dark: boolean): string {
