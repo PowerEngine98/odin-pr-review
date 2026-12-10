@@ -1,5 +1,5 @@
 import type { ChangeGraph } from "@odin/core";
-import type { PickerView, SidebarModel } from "@odin/webview";
+import type { PickerView, SidebarIcons, SidebarModel } from "@odin/webview";
 
 import {
   GitHubError,
@@ -212,7 +212,7 @@ let reader: Api = {};
 let viewer = "";
 let asked: { state: Asked; author: string; search?: string } = { state: "open", author: "" };
 let picker: PickerView = pickerOf([], "", asked);
-let reading: { number: number; graph: ChangeGraph; viewed: Set<string> } | null = null;
+let reading: { number: number; graph: ChangeGraph; viewed: Set<string>; icons?: SidebarIcons } | null = null;
 let sidebarShown = false;
 
 async function drawSidebar(model: SidebarModel) {
@@ -362,11 +362,11 @@ async function openInVsCode(number: number, quiet = false): Promise<boolean> {
       note: (text) => {
         if (!drawn) tell(text);
       },
-      graph: (graph) => {
-        reading = { number, graph, viewed };
+      graph: (graph, icons) => {
+        reading = { number, graph, viewed, ...(icons ? { icons } : {}) };
         back.hidden = false;
         sideTitle.hidden = true;
-        void drawSidebar(changeModel(graph, viewed, picker));
+        void drawSidebar(changeModel(graph, viewed, picker, icons));
       },
       reading: ({ live, branch }) => {
         goLive.hidden = live || !branch;
@@ -478,12 +478,13 @@ async function openPull(number: number, once?: SourceKind) {
     throw error;
   }
   const { pull, graph } = drawing;
+  const icons = drawing.icons;
   say(`Drawing #${pull.number} ${pull.title}…`);
   const viewed = await viewedOf(number);
-  reading = { number, graph, viewed };
+  reading = { number, graph, viewed, ...(icons ? { icons } : {}) };
   back.hidden = false;
   sideTitle.hidden = true;
-  void drawSidebar(changeModel(graph, viewed, picker));
+  void drawSidebar(changeModel(graph, viewed, picker, icons));
   const html = await pageOf(pull, graph, {
     dark,
     snippets: drawing.snippets,

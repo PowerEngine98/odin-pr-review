@@ -1,3 +1,32 @@
+import type { FolderView } from "./sidebar-model.js";
+
+export interface FolderIcons {
+  closed?: string;
+  open?: string;
+}
+
+export interface SidebarIcons {
+  fileIcons: FileIcons;
+  folders: Record<string, FolderIcons>;
+}
+
+export function folderLabels(tree: FolderView): string[] {
+  return [tree.label, ...tree.folders.flatMap(folderLabels)].filter(Boolean);
+}
+
+export function withFolderIcons(tree: FolderView, namesOf: (label: string) => FolderIcons | undefined): FolderView {
+  const walk = (folder: FolderView): FolderView => {
+    const names = folder.label ? namesOf(folder.label) : undefined;
+    return {
+      ...folder,
+      ...(names?.closed ? { icon: names.closed } : {}),
+      ...(names?.open ? { iconOpen: names.open } : {}),
+      folders: folder.folders.map(walk),
+    };
+  };
+  return walk(tree);
+}
+
 export interface FileIcons {
   of: Record<string, string>;
   icons: Record<string, string>;

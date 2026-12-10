@@ -11,6 +11,7 @@ export interface Pairing {
 export interface Served {
   graph: unknown;
   snippets: [string, unknown[]][];
+  icons?: unknown;
 }
 
 export class NotHere extends Error {}

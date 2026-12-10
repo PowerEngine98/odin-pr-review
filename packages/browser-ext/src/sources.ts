@@ -1,4 +1,5 @@
 import type { ChangeGraph, Snippet } from "@odin/core";
+import type { SidebarIcons } from "@odin/webview";
 
 import { bridgeGraph, findBridge, BridgeError, bridgeWhere, launch, repositoryLink } from "./bridge.js";
 import { readPull, type Api, type PullJson } from "./github.js";
@@ -17,6 +18,7 @@ export interface Drawing {
   graph: ChangeGraph;
   snippets: [string, Snippet[]][];
   arrows: boolean;
+  icons?: SidebarIcons;
 }
 
 export async function readSettings(): Promise<Settings> {
@@ -96,7 +98,7 @@ export async function draw(
       ...answer.graph,
       meta: { ...answer.graph.meta, pullRequest: answer.graph.meta.pullRequest ?? plain.meta.pullRequest },
     };
-    return { pull, graph, snippets: answer.snippets, arrows: true };
+    return { pull, graph, snippets: answer.snippets, arrows: true, ...(answer.icons ? { icons: answer.icons } : {}) };
   }
 
   if (settings.source === "browser") {

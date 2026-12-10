@@ -230,7 +230,13 @@ function questionInFront(): Question | undefined {
 export function activate(context: vscode.ExtensionContext): void {
   GraphPanel.version = String(context.extension?.packageJSON?.version ?? "");
   if (context.globalStorageUri) GraphPanel.errorLog = `${context.globalStorageUri.fsPath}/page-errors.log`;
-  const bridge = new BrowserBridge(context, presentForBrowser, goLiveOn, GraphPanel.followers);
+  const bridge = new BrowserBridge(
+    context,
+    presentForBrowser,
+    goLiveOn,
+    GraphPanel.followers,
+    () => GraphPanel.settings?.read()?.fileIcons !== false,
+  );
   GraphPanel.onGoLive = (repo, number, fix) => goLiveOn(repo, number, fix);
   GraphPanel.secrets = () => secretsKnown();
   GraphPanel.onReadPull = (number, where, pull) => {

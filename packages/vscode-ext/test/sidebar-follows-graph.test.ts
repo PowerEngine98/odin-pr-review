@@ -15,7 +15,7 @@ const viewer = read("browser-ext/src/viewer.ts");
 describe("the browser's file list, synced with VS Code", () => {
   it("is sent again whenever VS Code redraws the reading, so files an agent discarded leave it", () => {
     expect(bridge).toMatch(
-      /if \(\(kind === "model" \|\| kind === "rows"\) && current\.changeGraph !== sentGraph\) \{\s*sentGraph = current\.changeGraph;\s*sink\.send\(\{ type: "graph", graph: sentGraph \}\);/,
+      /if \(\(kind === "model" \|\| kind === "rows"\) && current\.changeGraph !== sentGraph\) \{\s*sentGraph = current\.changeGraph;\s*sink\.send\(this\.graphEvent\(sentGraph\)\);/,
     );
     expect(bridge).toMatch(/sentGraph = next\.changeGraph;/);
   });
