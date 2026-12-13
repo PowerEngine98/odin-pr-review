@@ -70,6 +70,23 @@ export function cameraFrom(frames: readonly Frame[], frame: number): number {
   return -1;
 }
 
+/** The file the frames up to this one have the reader in, or nothing before the first one names a file. */
+export function fileAt(frames: readonly Frame[], frame: number): string | null {
+  for (let at = Math.min(frame, frames.length - 1); at >= 0; at--) {
+    const one = frames[at]!;
+    if (one.kind === "go" || one.kind === "focus" || one.kind === "highlight") return one.file;
+    if (one.kind === "arrow") return one.to.file;
+    if (one.kind === "diagram" && one.near) return one.near;
+  }
+  return null;
+}
+
+/** The file the reader has just moved on from, when auto-view is on and they have. */
+export function leftFile(before: string | null, now: string | null, on: boolean): string | null {
+  if (!on || !before || before === now) return null;
+  return before;
+}
+
 /** The frame before or after one, across topics, or nothing at either end. */
 export function step(
   topics: readonly Topic[],

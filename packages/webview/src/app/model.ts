@@ -426,6 +426,8 @@ export interface ReaderSettings {
   kokoroVoice: boolean;
   /** The narrator reads a tour aloud. Its subtitles show either way. */
   tourNarration: boolean;
+  /** Mark a file reviewed once the tour moves on from it. */
+  tourAutoView: boolean;
   hud: {
     reviewers: boolean;
     comments: boolean;

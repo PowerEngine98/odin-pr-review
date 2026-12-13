@@ -287,6 +287,7 @@ const DEFAULTS: ReaderSettings = {
   systemVoice: false,
   kokoroVoice: false,
   tourNarration: true,
+  tourAutoView: false,
   hud: {
     reviewers: true,
     comments: true,
