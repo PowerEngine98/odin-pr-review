@@ -1819,7 +1819,7 @@ async function setUpKokoro(
   }
   const TRIED = "odin.kokoro.tried";
   if (!asked && !repairing) {
-    const enabled = vscode.workspace.getConfiguration("odin.kokoro").get("autoSetup", false);
+    const enabled = vscode.workspace.getConfiguration("odin.kokoro").get("autoSetup", true);
     if (!enabled || context.globalState.get(TRIED) === Kokoro.version) return;
   }
   await context.globalState.update(TRIED, Kokoro.version);

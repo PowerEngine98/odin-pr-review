@@ -221,8 +221,8 @@
         },
         "odin.kokoro.autoSetup": {
           "type": "boolean",
-          "default": false,
-          "markdownDescription": "Set up the Kokoro neural voice in the background when Odin starts. Off by default: setup downloads `uv`, a Python runtime and about 300 MB of voice model into Odin's storage. Run **Odin: Set Up the Kokoro Narrator** to set it up once on demand."
+          "default": true,
+          "markdownDescription": "Set up the Kokoro neural voice in the background the first time Odin starts. Setup downloads `uv`, a Python runtime and about 300 MB of voice model into Odin's storage. Turn this off to skip it, and run **Odin: Set Up the Kokoro Narrator** to set it up on demand."
         },
         "odin.kokoro.voice": {
           "type": "string",
