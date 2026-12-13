@@ -14,7 +14,10 @@
   import { wakeAudio } from "../hud/voices.js";
   import { clock, topicSeconds } from "@odin/core/tour/tour.js";
 
+  import { settings } from "../state.svelte.js";
+  import Viewed from "../shared/Viewed.svelte";
   import { leaveTour, next, previous, seek, toggle } from "./player.svelte.js";
+  import "./autoView.svelte.js";
   import { discussFrame } from "./panel.svelte.js";
   import Jump from "./Jump.svelte";
   import { tour } from "./state.svelte.js";
@@ -173,6 +176,13 @@
         {:else if voiceStatus.warming}
           <span class="voice-note" role="status">Kokoro is warming up…</span>
         {/if}
+        <span class="auto-view">
+          <Viewed
+            label="Auto-view"
+            title="Mark each file as viewed once the tour moves on from it"
+            bind:checked={settings.tourAutoView}
+          />
+        </span>
       </div>
     </div>
 
@@ -373,6 +383,11 @@
     white-space: nowrap;
     color: var(--text);
   }
+  .auto-view {
+    flex: 0 0 auto;
+    margin-left: auto;
+  }
+  .voice-note + .auto-view { margin-left: 0; }
   .which {
     margin-right: 6px;
     color: var(--muted);
