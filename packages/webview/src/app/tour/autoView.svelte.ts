@@ -1,5 +1,4 @@
-import { settings } from "../state.svelte.js";
-import { mark } from "../sidebar/state.svelte.js";
+import { notify, settings, ui } from "../state.svelte.js";
 import { fileAt, leftFile } from "./playhead.js";
 import { tour } from "./state.svelte.js";
 
@@ -9,6 +8,14 @@ function reading(): string | null {
   return frames ? fileAt(frames, tour.frame) : null;
 }
 
+function markViewed(path: string): void {
+  if (ui.viewed.has(path)) return;
+  const next = new Set(ui.viewed);
+  next.add(path);
+  ui.viewed = next;
+  notify("viewed", { path, viewed: true });
+}
+
 let before: string | null = null;
 
 $effect.root(() => {
@@ -16,6 +23,6 @@ $effect.root(() => {
     const now = reading();
     const left = leftFile(before, now, settings.tourAutoView);
     before = now;
-    if (left) mark(left, true);
+    if (left) markViewed(left);
   });
 });
