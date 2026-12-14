@@ -466,6 +466,8 @@ export interface ReaderSettings {
    * anything. Absent means the default, which the host decides.
    */
   agency?: Record<string, "read" | "ask" | "edits" | "full">;
+  /** The level each agent had before a tour sent it planning, given back once the plan is approved. */
+  agencyBeforePlan?: Record<string, "read" | "ask" | "edits" | "full">;
   /**
    * Which model each agent runs on, by agent id.
    *
