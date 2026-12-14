@@ -165,6 +165,7 @@
   import { forHost, type Attached } from "./attached.js";
   import type { CommentView } from "../model.js";
   import { host, model, notify, review, ui } from "../state.svelte.js";
+  import { answerApproval } from "../hud/planning.svelte.js";
   import { pendingRemarks } from "../marks/marks.js";
   // The exact module, not the package: `@odin/core` reaches git and spawns
   // processes, none of which exists in a browser.
@@ -709,11 +710,11 @@
                 {#if comment.approval.state === "waiting"}
                   <button
                     class="approve"
-                    onclick={() => notify("answerApproval", { id: comment.approval?.id, allow: true })}
+                    onclick={() => answerApproval(comment.approval?.id ?? "", true, comment.approval?.tool, comment.agent)}
                   >Allow</button>
                   <button
                     class="refuse"
-                    onclick={() => notify("answerApproval", { id: comment.approval?.id, allow: false })}
+                    onclick={() => answerApproval(comment.approval?.id ?? "", false, comment.approval?.tool, comment.agent)}
                   >Deny</button>
                   <span class="approval-why">once, for this action</span>
                 {:else}
