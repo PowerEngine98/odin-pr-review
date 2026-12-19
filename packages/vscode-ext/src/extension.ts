@@ -65,6 +65,7 @@ import { claimHandoff, leaveHandoff } from "./handoff.js";
 import { LiveElsewhere } from "./elsewhere.js";
 import { movedToPull } from "./live-follow.js";
 import { DIVERGED, Diverged, divergenceOf, fixDivergence, type DivergedFix } from "./diverged.js";
+import { driftKey, driftText } from "./drift.js";
 import { liveFitsHere } from "./liveRule.js";
 import { Lanes } from "./lanes.js";
 import { homedir } from "node:os";
@@ -157,6 +158,7 @@ let last: Question | undefined;
  * is a question that only has an answer while there is a name to ask it under.
  */
 const askedFor = new Map<string, Question>();
+const driftShown = new Set<string>();
 
 /**
  * Every tab showing this pull request, read the way that is asked for.
@@ -2230,6 +2232,15 @@ async function present(
   GraphPanel.onHere = (path) => sidebar.setHere(path);
 
   const pull = graph.meta.pullRequest;
+
+  const drift = graph.meta.drift;
+  if (drift) {
+    const key = driftKey(repo, drift);
+    if (!driftShown.has(key)) {
+      driftShown.add(key);
+      vscode.window.showInformationMessage(driftText(drift, graph.meta.headRef, pull));
+    }
+  }
 
   /*
    * A redraw the page can apply to itself, when there is a page to apply it.

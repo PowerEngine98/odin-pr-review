@@ -19,6 +19,7 @@ export * from "./git/checkout.js";
 export * from "./git/snippets.js";
 export * from "./git/media.js";
 export * from "./git/landed.js";
+export * from "./git/drift.js";
 export * from "./git/pullRequest.js";
 export * from "./git/pullSearch.js";
 export * from "./support/anonymize.js";

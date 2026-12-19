@@ -210,7 +210,7 @@ async function readBlob(
    * `git show` of an untracked path fails, and the card for a file somebody has
    * just written could show nothing around its hunks.
    */
-  const live = graph.meta.worktree === true && side === "head";
+  const live = graph.meta.worktree === true && !graph.meta.drift && side === "head";
   const sha = side === "base" ? graph.meta.mergeBase : graph.meta.headSha;
   if (!live && !sha) return null;
 
