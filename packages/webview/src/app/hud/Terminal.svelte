@@ -40,6 +40,8 @@
   import Proc from "./Proc.svelte";
   import { procs, shortCommand, usageOf } from "./processes.svelte.js";
   import { undock } from "./undock.svelte.js";
+  import { answerApproval, choose, startPlanning } from "./planning.svelte.js";
+  import type { Rung } from "./planning.js";
 
   let {
     id,
@@ -288,7 +290,7 @@
   const level = $derived(rungs.has(wanted) ? wanted : "ask");
 
   function allow(next: string): void {
-    settings.agency = { ...(settings.agency ?? {}), [id]: next as never };
+    choose(id, next as Rung);
   }
 
   /**
@@ -303,16 +305,13 @@
   );
 
   function decide(approvalId: string, yes: boolean, tool: string | undefined): void {
-    if (yes && tool === "ExitPlanMode" && rungs.has("edits") && (level === "read" || level === "ask")) {
-      allow("edits");
-    }
-    notify("answerApproval", { id: approvalId, allow: yes });
+    answerApproval(approvalId, yes, tool, id);
   }
 
   /** The agent critiques its own change through the tour, read-only, and stops at a plan. */
   function reflect(): void {
     if (!tour.data) return;
-    if (rungs.has("read")) allow("read");
+    startPlanning(id);
     tab = "log";
     const said = reflectPrompt(tour.data);
     notify("askAgents", { body: said, to: id, self: { name, label: "Self reflect based on the tour" } });
