@@ -368,15 +368,11 @@ describe("a merge that completes under a live reading", () => {
     const { editor, panel } = await reading(repo);
     expect(showing(panel)).toEqual(["feature.ts", "shared.ts"]);
 
-    // The merge, opened and not yet committed: `development`'s file is on disk
-    // and the editor says so. Showing it now is accepted behaviour — relative to
-    // the old base it genuinely is different.
     git(repo, "merge", "--quiet", "--no-ff", "--no-commit", "development");
     const watcher = editor.watchers.find((w) => w.base === repo && !w.disposed)!;
     for (const fire of watcher.change) fire({ fsPath: join(repo, "incoming.ts") });
-    await until(() => showing(panel).includes("incoming.ts"));
-    expect(showing(panel)).toEqual(["feature.ts", "incoming.ts", "shared.ts"]);
     await quiet(panel);
+    expect(showing(panel)).toEqual(["feature.ts", "shared.ts"]);
 
     // The merge commit. What the editor's own watcher delivers for this is the
     // bookkeeping under `.git` — the reflog, the branch's ref, `MERGE_HEAD`
@@ -427,9 +423,8 @@ describe("a merge that completes in a linked worktree", () => {
     git(tree, "merge", "--quiet", "--no-ff", "--no-commit", "development");
     const watcher = editor.watchers.find((w) => w.base === tree && !w.disposed)!;
     for (const fire of watcher.change) fire({ fsPath: join(tree, "incoming.ts") });
-    await until(() => showing(panel).includes("incoming.ts"));
-    expect(showing(panel)).toEqual(["feature.ts", "incoming.ts", "shared.ts"]);
     await quiet(panel);
+    expect(showing(panel)).toEqual(["feature.ts", "shared.ts"]);
 
     git(tree, "commit", "--quiet", "--no-edit");
     await until(() => !showing(panel).includes("incoming.ts"));
