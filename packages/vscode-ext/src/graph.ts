@@ -191,6 +191,7 @@ export async function buildGraphForRepo(
     // changed the pull request's title, and `gh` is most of a second of network
     // in the middle of what is supposed to be an instant redraw.
     ...(kept ? {} : { pullRequest: true }),
+    ...(kept && previous?.graph.meta.pullRequest ? { knownPull: previous.graph.meta.pullRequest } : {}),
     ...(request.number !== undefined && (!previous || kept)
       ? { pullRequestNumber: request.number }
       : {}),
@@ -258,10 +259,10 @@ export async function buildGraphForRepo(
       // The working tree only represents head when head is checked out.
       let headRoot = request.cwd;
       const [headSha, worktreeSha] = await Promise.all([
-        revParse(headRef, { cwd: request.cwd }).catch(() => ""),
+        graph.meta.drift?.read ?? revParse(headRef, { cwd: request.cwd }).catch(() => ""),
         revParse("HEAD", { cwd: request.cwd }).catch(() => ""),
       ]);
-      if (headSha && worktreeSha && headSha !== worktreeSha) {
+      if (headSha && worktreeSha && (headSha !== worktreeSha || graph.meta.drift)) {
         const checkout = await materializeTree(headSha, { cwd: request.cwd });
         checkouts.push(checkout);
         headRoot = checkout.dir;
@@ -453,6 +454,7 @@ export async function stageGraphForRepo(
     ? "HEAD"
     : request.headRef ?? (await currentBranch({ cwd: request.cwd })) ?? "HEAD";
 
+  const same = await sameBranch(request, previous);
   let fresh = await graphFromRepo({
     cwd: request.cwd,
     ...(request.baseRef ? { baseRef: request.baseRef } : {}),
@@ -460,8 +462,9 @@ export async function stageGraphForRepo(
     headRef,
     ...(request.worktree ? { worktree: true } : {}),
     ...(request.since ? { sinceRef: request.since } : {}),
+    ...(same && previous.graph.meta.pullRequest ? { knownPull: previous.graph.meta.pullRequest } : {}),
   });
-  if (previous.graph.meta.pullRequest && (await sameBranch(request, previous))) {
+  if (previous.graph.meta.pullRequest && same) {
     fresh = {
       ...fresh,
       meta: { ...fresh.meta, pullRequest: previous.graph.meta.pullRequest },

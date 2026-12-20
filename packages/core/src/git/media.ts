@@ -179,7 +179,7 @@ async function readBytes(
   most: number,
 ): Promise<Uint8Array | undefined> {
   const path = side === "base" ? (node.prevPath ?? node.path) : node.path;
-  const live = graph.meta.worktree === true && side === "head";
+  const live = graph.meta.worktree === true && !graph.meta.drift && side === "head";
   const sha = side === "base" ? graph.meta.mergeBase : graph.meta.headSha;
   if (!live && !sha) return undefined;
 

@@ -265,6 +265,17 @@ export interface GraphMeta {
    * instead, and this says why the reader got more than they asked for.
    */
   sinceLost?: string;
+  drift?: Drift;
+}
+
+export type DriftReason = "diverged" | "behind" | "merge" | "rebase" | "cherry-pick" | "revert";
+
+export interface Drift {
+  reason: DriftReason;
+  local: string;
+  read: string;
+  ahead?: number;
+  behind?: number;
 }
 
 /** The forge's own record of the change under review. */
@@ -292,6 +303,7 @@ export interface PullRequest {
   baseRefName?: string;
   /** The branch the change is on, as the forge has it. */
   headRefName?: string;
+  headSha?: string;
   /**
    * The commit that carried this change onto its base, once it has landed.
    *

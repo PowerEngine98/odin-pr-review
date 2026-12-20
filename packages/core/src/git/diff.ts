@@ -4,6 +4,7 @@ import { buildGraph } from "../graph/build.js";
 import { annotateTests } from "../graph/tests.js";
 import type { ChangeGraph, GraphMeta, PullRequest } from "../model/types.js";
 import type { Author } from "../model/types.js";
+import { driftOf } from "./drift.js";
 import { landedAt } from "./landed.js";
 import { enrichMedia } from "./media.js";
 import { readPullRequest } from "./pullRequest.js";
@@ -142,6 +143,7 @@ export interface DiffRequest extends GitOptions {
    * and `meta.sinceLost` says so.
    */
   sinceRef?: string;
+  knownPull?: PullRequest;
 }
 
 /** Raw patch text for a base..head comparison, taken from the merge base. */
@@ -171,7 +173,7 @@ export async function readPatch(req: DiffRequest): Promise<{
   // both compares two commits, and the working tree does not come into it.
   const dirty = req.worktree === true && (req.headRef === undefined || req.headRef === "HEAD");
 
-  let pull: PullRequest | undefined;
+  let pull: PullRequest | undefined = req.pullRequest ? undefined : req.knownPull;
   if (req.pullRequest) {
     /*
      * The branch this reading is *of*, not the one the working tree is on.
@@ -242,14 +244,17 @@ export async function readPatch(req: DiffRequest): Promise<{
    */
   // The configured name may not exist here: worktrees and fresh clones often
   // carry only `origin/main`, and plenty of repositories still use `master`.
+  const drift = dirty ? await driftOf(pull, req) : undefined;
+  const reading = dirty && !drift;
+  const tip = drift ? drift.read : headRef;
   const baseRef = await resolveBaseRef(
     wanted,
     req,
-    !dirty && pull ? "forge" : "local",
+    !reading && pull ? "forge" : "local",
   );
-  const merged = await mergeBase(baseRef, headRef, req);
+  const merged = await mergeBase(baseRef, tip, req);
   const since = req.sinceRef
-    ? await sinceCommit(req.sinceRef, merged, headRef, req)
+    ? await sinceCommit(req.sinceRef, merged, tip, req)
     : undefined;
 
   /*
@@ -263,7 +268,7 @@ export async function readPatch(req: DiffRequest): Promise<{
    * knows which change is being read.
    */
   const landed = landedAt({
-    live: dirty,
+    live: reading,
     ...(pull?.state ? { state: pull.state } : {}),
     ...(pull?.mergeCommit ? { mergeCommit: pull.mergeCommit } : {}),
   });
@@ -285,11 +290,11 @@ export async function readPatch(req: DiffRequest): Promise<{
     `--unified=${req.context ?? 3}`,
     "--patch",
     base,
-    ...(dirty ? [] : [headRef]),
+    ...(reading ? [] : [tip]),
   ];
   if (req.pathspecs?.length) args.push("--", ...req.pathspecs);
 
-  const patch = (await git(args, req)) + (dirty ? await untracked(req) : "");
+  const patch = (await git(args, req)) + (reading ? await untracked(req) : "");
 
   // `HEAD` names a commit, not a change. Everything downstream reads headRef as
   // the answer to "which review is this" — the window title, the file a
@@ -303,16 +308,17 @@ export async function readPatch(req: DiffRequest): Promise<{
     baseRef,
     headRef: headName,
     baseSha: await revParse(baseRef, req),
-    headSha: await revParse(headRef, req),
+    headSha: await revParse(tip, req),
     mergeBase: base,
     generator: "odin-pr-review/0.1.0",
   };
   if (dirty) meta.worktree = true;
+  if (drift) meta.drift = drift;
   if (since) meta.since = since;
   else if (req.sinceRef) meta.sinceLost = req.sinceRef;
   if (req.stamp) meta.generatedAt = new Date().toISOString();
 
-  const authors = await readAuthors(base, headRef, req);
+  const authors = await readAuthors(base, tip, req);
   if (authors.length > 0) meta.authors = authors;
 
   if (pull) meta.pullRequest = pull;
