@@ -1,12 +1,12 @@
 import { spawn } from "node:child_process";
-import { mkdtempSync, realpathSync } from "node:fs";
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 
 import { describe, expect, it } from "vitest";
 
 import { launchIn, needleOf, taskOf } from "../src/launches.js";
-import { inside, ProcessWatch } from "../src/processes.js";
+import { inOtherCheckout, inside, ProcessWatch } from "../src/processes.js";
 
 function until(what: () => boolean, ms = 20_000): Promise<void> {
   const stop = Date.now() + ms;
@@ -80,6 +80,55 @@ describe.skipIf(process.platform === "win32")("a process an ended session left r
         return Boolean(found?.rerunnable);
       });
       expect(pid).toBeGreaterThan(0);
+    } finally {
+      watch.stop();
+      if (pid) process.kill(pid, "SIGKILL");
+    }
+  }, 40_000);
+});
+
+describe("a process in another checkout nested inside this one", () => {
+  it("belongs to that checkout, not to this one", () => {
+    const repo = realpathSync(mkdtempSync(join(tmpdir(), "odin-nested-")));
+    mkdirSync(join(repo, ".worktrees", "feature", "web"), { recursive: true });
+    writeFileSync(join(repo, ".worktrees", "feature", ".git"), "gitdir: elsewhere\n");
+    mkdirSync(join(repo, "web"), { recursive: true });
+    expect(inOtherCheckout(join(repo, ".worktrees", "feature", "web"), repo)).toBe(true);
+    expect(inOtherCheckout(join(repo, "web"), repo)).toBe(false);
+    expect(inOtherCheckout(repo, repo)).toBe(false);
+  });
+});
+
+describe.skipIf(process.platform === "win32")("a process left running that no agent conversation started", () => {
+  it("is not shown, however long it has been running in this checkout", async () => {
+    const repo = realpathSync(mkdtempSync(join(tmpdir(), "odin-stranger-")));
+    const starter = spawn("sh", ["-c", `node -e 'setInterval(()=>{},1000)' > /dev/null 2>&1 & echo $!`], { cwd: repo, detached: true, stdio: ["ignore", "pipe", "ignore"] });
+    let pid = 0;
+    starter.stdout.on("data", (chunk: Buffer) => (pid = Number(String(chunk).trim())));
+    const posted: { type?: string; lists?: Record<string, { pid: number }[]> }[] = [];
+    let asked = 0;
+    const watch = new ProcessWatch(
+      () => new Map(),
+      (message) => posted.push(message as never),
+      () => undefined,
+      undefined,
+      undefined,
+      () => ({ repo, agents: ["claude"], sessions: { claude: "s-1" } }),
+      async () => {
+        asked += 1;
+        return undefined;
+      },
+    );
+    try {
+      await until(() => {
+        void watch.poll();
+        return asked > 0;
+      });
+      await new Promise((resolve) => setTimeout(resolve, 300));
+      await watch.poll();
+      const shown = posted.filter((one) => one.type === "processes").flatMap((one) => Object.values(one.lists ?? {}).flat());
+      expect(pid).toBeGreaterThan(0);
+      expect(shown.some((one) => one.pid === pid)).toBe(false);
     } finally {
       watch.stop();
       if (pid) process.kill(pid, "SIGKILL");

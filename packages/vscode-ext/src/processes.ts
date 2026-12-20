@@ -1,7 +1,8 @@
 import { execFile, spawn } from "node:child_process";
+import { closeSync, existsSync, openSync, readSync, statSync, writeSync } from "node:fs";
+import { dirname, join } from "node:path";
 
 import { findLaunch, needleOf, type Launch } from "./launches.js";
-import { closeSync, existsSync, openSync, readSync, statSync, writeSync } from "node:fs";
 
 export interface ProcRow {
   pid: number;
@@ -226,6 +227,15 @@ export function inside(cwd: string | undefined, repo: string): boolean {
   return Boolean(cwd && (cwd === repo || cwd.startsWith(`${repo}/`)));
 }
 
+export function inOtherCheckout(cwd: string, repo: string): boolean {
+  let dir = cwd;
+  while (dir.length > repo.length && dir.startsWith(`${repo}/`)) {
+    if (existsSync(join(dir, ".git"))) return true;
+    dir = dirname(dir);
+  }
+  return false;
+}
+
 export const GRADLE_CLIENT = /GradleWrapperMain|gradle-launcher|(^|\/)gradlew?(\s|$)/;
 export const GRADLE_DAEMON = /GradleDaemon/;
 
@@ -338,7 +348,7 @@ export class ProcessWatch {
 
   private readonly notHere = new Set<number>();
   private readonly asking = new Set<number>();
-  private orphanReruns: { agent: string; from: number; cwd: string; until: number }[] = [];
+  private orphanReruns: { agent: string; from: number; cwd: string; until: number; launch?: Launch }[] = [];
 
   private async orphans(rows: readonly ProcRow[], now: number, scope: ProcessScope): Promise<void> {
     const candidates = rows.filter(
@@ -358,64 +368,69 @@ export class ProcessWatch {
         cwd = (await cwdOf(row.pid)) ?? "";
         this.cwds.set(row.pid, cwd);
       }
-      if (!inside(cwd, scope.repo)) {
+      if (!inside(cwd, scope.repo) || inOtherCheckout(cwd, scope.repo)) {
         this.notHere.add(row.pid);
         continue;
       }
       const startedAt = now - row.seconds * 1000;
+      const icon = techOf([row.command, ...subtreeOf(rows, row.pid).map((child) => child.command)]);
       const waiting = this.orphanReruns.find((one) => one.cwd === cwd && one.until >= now);
-      const agent = waiting?.agent ?? scope.agents[0] ?? "claude";
-      this.tracked.set(row.pid, {
-        pid: row.pid,
-        agent,
-        command: row.command,
-        icon: techOf([row.command, ...subtreeOf(rows, row.pid).map((child) => child.command)]),
-        stat: row.stat,
-        cpu: row.cpu,
-        mem: row.mem,
-        rss: row.rss,
-        alive: true,
-        startedAt,
-        size: 0,
-        lastOutput: 0,
-        beat: 0,
-        looked: false,
-        ports: [],
-        adopted: [],
-        cwd,
-        orphan: true,
-      });
       if (waiting) {
         this.orphanReruns = this.orphanReruns.filter((one) => one !== waiting);
-        this.replaced.push({ agent, from: waiting.from, to: row.pid });
+        this.track(row, icon, startedAt, cwd, waiting.agent, waiting.launch);
+        this.replaced.push({ agent: waiting.agent, from: waiting.from, to: row.pid });
+        continue;
       }
-      void this.relate(row.pid, scope);
+      void this.claim(row, icon, startedAt, cwd, scope);
     }
     this.orphanReruns = this.orphanReruns.filter((one) => one.until >= now);
   }
 
-  private async relate(pid: number, scope: ProcessScope): Promise<void> {
-    const one = this.tracked.get(pid);
-    if (!one || this.asking.has(pid)) return;
-    this.asking.add(pid);
+  private track(row: ProcRow, icon: string, startedAt: number, cwd: string, agent: string, launch?: Launch): void {
+    this.tracked.set(row.pid, {
+      pid: row.pid,
+      agent,
+      command: row.command,
+      icon,
+      stat: row.stat,
+      cpu: row.cpu,
+      mem: row.mem,
+      rss: row.rss,
+      alive: true,
+      startedAt,
+      size: 0,
+      lastOutput: 0,
+      beat: 0,
+      looked: false,
+      ports: [],
+      adopted: [],
+      cwd: launch?.cwd ?? cwd,
+      orphan: true,
+      ...(launch ? { session: launch.session, shell: `/bin/zsh -c ${launch.command}` } : {}),
+    });
+  }
+
+  private async claim(row: ProcRow, icon: string, startedAt: number, cwd: string, scope: ProcessScope): Promise<void> {
+    if (this.asking.has(row.pid)) return;
+    this.asking.add(row.pid);
     try {
-      const out = one.out ?? (await stdoutFile(pid));
-      const launch = await this.launchOf(scope.repo, needleOf(out, one.command), one.startedAt);
-      const still = this.tracked.get(pid);
-      if (!launch || !still) return;
-      still.session = launch.session;
-      still.shell = `/bin/zsh -c ${launch.command}`;
-      if (launch.cwd) still.cwd = launch.cwd;
+      const out = await stdoutFile(row.pid);
+      const launch = await this.launchOf(scope.repo, needleOf(out, row.command), startedAt);
+      if (!launch) {
+        this.notHere.add(row.pid);
+        return;
+      }
+      if (this.tracked.has(row.pid) || this.removed.has(row.pid)) return;
       const owner = Object.entries(scope.sessions).find(([, session]) => session === launch.session)?.[0];
-      if (owner) still.agent = owner;
+      this.track(row, icon, startedAt, cwd, owner ?? scope.agents[0] ?? "claude", launch);
       this.last = "";
       this.send(Date.now());
     } finally {
-      this.asking.delete(pid);
+      this.asking.delete(row.pid);
     }
   }
 
-  private restore(rows: readonly ProcRow[], now: number): void {
+  private restore(rows: readonly ProcRow[], now: number, repo?: string): void {
     if (this.restored) return;
     this.restored = true;
     const saved = this.memory?.read();
@@ -429,6 +444,7 @@ export class ProcessWatch {
       const row = byPid.get(one.pid);
       if (!row || row.command !== one.command) continue;
       if (Math.abs(now - row.seconds * 1000 - one.startedAt) > SAME_START_MS) continue;
+      if (one.orphan && (!one.session || (repo && one.cwd && inOtherCheckout(one.cwd, repo)))) continue;
       this.tracked.set(one.pid, {
         pid: one.pid,
         agent: one.agent,
@@ -502,7 +518,7 @@ export class ProcessWatch {
     const rows = parsePs(await this.snapshot());
     const byPid = new Map(rows.map((row) => [row.pid, row]));
     const now = Date.now();
-    this.restore(rows, now);
+    this.restore(rows, now, this.scope?.()?.repo);
     const roots = new Map<string, number[]>();
     for (const [agent, pids] of [...this.kept, ...this.roots()]) {
       roots.set(agent, [...new Set([...(roots.get(agent) ?? []), ...pids])].filter((pid) => byPid.has(pid)));
@@ -710,7 +726,10 @@ export class ProcessWatch {
     });
     child.unref();
     if (out !== undefined) closeSync(out);
-    if (one.orphan && one.cwd) this.orphanReruns.push({ agent: one.agent, from: pid, cwd: one.cwd, until: Date.now() + 60_000 });
+    if (one.orphan && one.cwd) {
+      const launch = one.session ? { session: one.session, command: line.args.at(-1) ?? "", cwd: one.cwd } : undefined;
+      this.orphanReruns.push({ agent: one.agent, from: pid, cwd: one.cwd, until: Date.now() + 60_000, ...(launch ? { launch } : {}) });
+    }
     if (!child.pid) return;
     this.reruns.set(child.pid, { agent: one.agent, from: pid });
     this.kept.set(one.agent, new Set([...(this.kept.get(one.agent) ?? []), child.pid]));
