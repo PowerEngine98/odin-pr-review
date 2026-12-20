@@ -125,7 +125,7 @@ private repositories need no token in the browser.
 | `odin.includeImports` | `true` | Draw arrows for import statements too |
 | `odin.includeContext` | `false` | Also resolve references on unchanged lines |
 | `odin.liveReload` | `true` | Keep a live reading in step with the working tree |
-| `odin.kokoro.autoSetup` | `false` | Set up the Kokoro voice in the background on start |
+| `odin.kokoro.autoSetup` | `true` | Set up the Kokoro voice in the background on start |
 | `odin.kokoro.voice` | `af_heart` | Which Kokoro voice reads aloud |
 | `odin.kokoro.speed` | `1` | How fast it reads |
 
