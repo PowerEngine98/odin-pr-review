@@ -10,14 +10,31 @@
   components.
 -->
 <script lang="ts">
+  import { untrack } from "svelte";
+
   import Folder from "./Folder.svelte";
   import Head from "./Head.svelte";
   import type { ChangeView } from "./model.js";
-  import { notify } from "./state.svelte.js";
+  import { ScrollKeeper } from "./scrollKeep.js";
+  import { notify, remember, remembered } from "./state.svelte.js";
 
   let { change }: { change: ChangeView } = $props();
 
   let list: HTMLElement | undefined = $state();
+  const place = $derived(`odin.sidebar.scroll:${change.reading.branch}#${change.reading.number ?? ""}`);
+  const keeper = new ScrollKeeper(untrack(() => Number(remembered(place)) || 0));
+  let keptFor = untrack(() => place);
+
+  $effect(() => {
+    void change;
+    if (place !== keptFor) {
+      keptFor = place;
+      keeper.top = Number(remembered(place)) || 0;
+    }
+    if (!list) return;
+    if (list.scrollTop !== keeper.top) list.scrollTop = keeper.top;
+    keeper.restored(list.scrollTop, list.scrollHeight);
+  });
   let edge: Element | undefined;
   let queued = false;
 
@@ -40,6 +57,7 @@
   }
 
   function scrolled(): void {
+    if (list && keeper.scrolled(list.scrollTop, list.scrollHeight)) remember(place, String(keeper.top));
     if (queued) return;
     queued = true;
     requestAnimationFrame(markEdge);
