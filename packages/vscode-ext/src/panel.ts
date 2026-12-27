@@ -82,6 +82,7 @@ import type { ViewedStore } from "./viewed.js";
 import type { FoldedStore } from "./folded.js";
 import { LiveElsewhere } from "./elsewhere.js";
 import { Diverged, type DivergedFix } from "./diverged.js";
+import { printsOf } from "./print.js";
 
 /** What the webview sends back when a reviewer follows something. */
 interface NavigateMessage {
@@ -3068,6 +3069,10 @@ export class GraphPanel {
     return panel.send(layout, redrawn, withdrawn);
   }
 
+  static applyChanged(paths: string[]): void {
+    void GraphPanel.active?.panel.webview.postMessage({ type: "setChanged", paths });
+  }
+
   /** Reflects a change made in the sidebar. */
   static applyViewed(paths: string[], marked: boolean): void {
     void GraphPanel.active?.panel.webview.postMessage({
@@ -3458,6 +3463,12 @@ export class GraphPanel {
           paths: marked,
           viewed: true,
         });
+      }, 0);
+    }
+    const changed = this.viewed?.changed() ?? [];
+    if (changed.length > 0) {
+      setTimeout(() => {
+        void this.panel.webview.postMessage({ type: "setChanged", paths: changed });
       }, 0);
     }
     const built = this.built(layout);
@@ -3897,7 +3908,7 @@ export class GraphPanel {
         return;
       }
       if (message.type === "viewed") {
-        this.viewed?.set([message.payload.path], message.payload.viewed);
+        this.viewed?.set([message.payload.path], message.payload.viewed, printsOf(this.graph));
         return;
       }
       /*

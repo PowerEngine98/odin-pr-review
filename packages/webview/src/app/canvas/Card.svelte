@@ -253,6 +253,7 @@
 
   /** Whether the reader has marked this file read. */
   const viewed = $derived(ui.viewed.has(node.path));
+  const changedSince = $derived(!viewed && ui.changedSinceViewed.has(node.path));
 
   /**
    * Every card past the cut wears its name, with nothing filtered.
@@ -621,6 +622,15 @@
   let titleWidth = $state(0);
   let nameWidth = $state(0);
   let controlsWidth = $state(0);
+  let changedTextWidth = $state(0);
+  let changedCompact = $state(false);
+  let overChanged = $state(false);
+  const changedSpare = $derived(titleWidth - nameWidth - controlsWidth);
+  $effect(() => {
+    if (!changedSince) return;
+    if (!changedCompact && changedSpare < 0) changedCompact = true;
+    else if (changedCompact && changedTextWidth > 0 && changedSpare > changedTextWidth + 8) changedCompact = false;
+  });
 
   /**
    * How far each end of the title travels to stay in view.
@@ -702,6 +712,11 @@
     if (on) next.add(node.path);
     else next.delete(node.path);
     ui.viewed = next;
+    if (on && ui.changedSinceViewed.has(node.path)) {
+      const left = new Set(ui.changedSinceViewed);
+      left.delete(node.path);
+      ui.changedSinceViewed = left;
+    }
     notify("viewed", { path: node.path, viewed: on });
   }
 
@@ -1605,6 +1620,33 @@
         platform's own — which on a dark editor is a stark white square that
         pulls the eye off the filename, the one thing on the row worth reading.
       -->
+      {#if changedSince}
+        <span
+          class="changed-since"
+          class:compact={changedCompact}
+          role="note"
+          aria-label="Changed since you last viewed"
+          onpointerenter={() => (overChanged = true)}
+          onpointerleave={() => (overChanged = false)}
+        >
+          <svg viewBox="0 0 16 16" width="11" height="11" aria-hidden="true">
+            <path
+              d="M13.2 8a5.2 5.2 0 1 1-1.5-3.7M13.2 2.6v2.6h-2.6"
+              fill="none"
+              stroke="currentColor"
+              stroke-width="1.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            />
+          </svg>
+          {#if !changedCompact}
+            <span class="changed-text" bind:offsetWidth={changedTextWidth}>Changed since you last viewed</span>
+          {/if}
+          {#if changedCompact && overChanged}
+            <span class="changed-tip">Changed since you last viewed</span>
+          {/if}
+        </span>
+      {/if}
       <Viewed label checked={viewed} hint="Mark this file as read" onchange={markViewed} />
 
       <!--
@@ -2205,6 +2247,41 @@
   .card.status-phantom  .card-title { color: var(--status-phantom); }
 
   .card-title .was { color: var(--muted); font-size: calc(var(--font-size) - 1px); }
+
+  .changed-since {
+    --changed-since: var(--vscode-gitDecoration-modifiedResourceForeground, #e2a03f);
+    position: relative;
+    display: inline-flex;
+    align-items: center;
+    gap: 4px;
+    padding: 0 6px;
+    border: 1px solid color-mix(in srgb, var(--changed-since) 50%, transparent);
+    border-radius: 5px;
+    background: color-mix(in srgb, var(--changed-since) 14%, transparent);
+    color: var(--changed-since);
+    font-size: calc(var(--font-size) - 2px);
+    font-weight: 500;
+    white-space: nowrap;
+    flex: 0 0 auto;
+  }
+  .changed-since.compact { padding: 2px 4px; }
+  .changed-tip {
+    position: absolute;
+    top: 100%;
+    right: 0;
+    z-index: 6;
+    margin-top: calc(4px / var(--zoom, 1));
+    padding: calc(3px / var(--zoom, 1)) calc(7px / var(--zoom, 1));
+    border: 1px solid color-mix(in srgb, var(--changed-since) 50%, var(--line));
+    border-radius: calc(4px / var(--zoom, 1));
+    background: var(--bg);
+    color: var(--changed-since);
+    font-size: calc(11px / var(--zoom, 1));
+    line-height: 1.3;
+    font-weight: 500;
+    white-space: nowrap;
+    pointer-events: none;
+  }
   .card-title .stats { color: var(--muted); font-size: calc(var(--font-size) - 2px); }
   .card-title .stats .added { color: var(--added); }
   .card-title .stats .removed { color: var(--removed); }

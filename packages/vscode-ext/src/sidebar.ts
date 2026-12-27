@@ -15,6 +15,8 @@ import {
 } from "@odin/webview";
 import * as vscode from "vscode";
 
+import { printsOf } from "./print.js";
+
 import { changeView, partOf, pickerView } from "@odin/webview";
 import type { SeenStore } from "./seen.js";
 import type { SettingsStore } from "./settings.js";
@@ -184,7 +186,7 @@ export class ChangeSidebar implements vscode.WebviewViewProvider {
         return;
       }
       if (message.type === "viewed" && message.paths) {
-        this.viewed.set(message.paths, message.viewed === true);
+        this.viewed.set(message.paths, message.viewed === true, this.graph ? printsOf(this.graph) : undefined);
         return;
       }
       // A different question for the forge, rather than a search of the answer.
