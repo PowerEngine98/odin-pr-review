@@ -527,6 +527,7 @@ export const ui = $state({
   deltas: new Map<string, Delta>(),
   /** Files the reader has marked off. */
   viewed: new Set<string>(),
+  changedSinceViewed: new Set<string>(),
   /**
    * Folder boxes whose bars the reader has collapsed into their parent's.
    *
@@ -1315,6 +1316,10 @@ export function listen(): void {
         ui.viewed = next;
         return;
       }
+
+      case "setChanged":
+        ui.changedSinceViewed = new Set<string>(message.paths ?? []);
+        return;
     }
   });
 }

@@ -66,6 +66,7 @@ import { LiveElsewhere } from "./elsewhere.js";
 import { movedToPull } from "./live-follow.js";
 import { DIVERGED, Diverged, divergenceOf, fixDivergence, type DivergedFix } from "./diverged.js";
 import { driftKey, driftText } from "./drift.js";
+import { printsOf } from "./print.js";
 import { liveFitsHere } from "./liveRule.js";
 import { Lanes } from "./lanes.js";
 import { homedir } from "node:os";
@@ -320,6 +321,8 @@ export function activate(context: vscode.ExtensionContext): void {
   // opened.
   GraphPanel.onActive = (graph, repo) => {
     viewed.open(repo, graph.meta.baseRef, graph.meta.headRef);
+    viewed.reconcile(printsOf(graph));
+    GraphPanel.applyChanged(viewed.changed());
     // And the folds, which follow the reader between tabs for the same reason:
     // the next document this reading builds has to carry the arrangement that
     // reading was left in, not the one the tab beside it was.
@@ -364,6 +367,7 @@ export function activate(context: vscode.ExtensionContext): void {
       sidebar.apply(paths, marked);
       GraphPanel.applyViewed(paths, marked);
     }),
+    viewed.onDidChangeStale((paths) => GraphPanel.applyChanged(paths)),
     vscode.window.registerWebviewViewProvider(ChangeSidebar.viewType, sidebar, {
       webviewOptions: { retainContextWhenHidden: true },
     }),
@@ -2178,6 +2182,7 @@ async function present(
   const { graph, shown, layout, layoutWithTests, unifiedLayout, unifiedWithTests } = built;
 
   viewed.open(repo, graph.meta.baseRef, graph.meta.headRef);
+  viewed.reconcile(printsOf(graph));
   /*
    * The folds, pointed at the same reading and by the same refs.
    *
